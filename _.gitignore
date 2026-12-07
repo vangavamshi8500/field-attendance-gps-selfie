@@ -1,0 +1,6 @@
+# Never commit real staff data, exports or secrets
+Roster*.csv
+!sample-roster.csv
+attendance-*.csv
+*.xlsx
+.DS_Store

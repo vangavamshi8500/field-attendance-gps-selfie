@@ -1,0 +1,99 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0F5338"><title>Field Attendance — GPS + Selfie</title>
+<link href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+:root{--ink:#0F172A;--g:#0F5338;--g2:#0E9384;--amb:#C98A12;--bg:#F5F7F6;--card:#fff;--mut:#5B6678;--line:#E3E8E6;--bad:#B42318}
+*{box-sizing:border-box}body{margin:0;font:16px/1.4 Outfit,system-ui,sans-serif;background:var(--bg);color:var(--ink)}
+header{background:var(--ink);color:#fff;padding:12px 16px;display:flex;justify-content:space-between;align-items:center;gap:8px}
+header b{display:block;font-size:18px}header small{color:#B8C2D0}header button{background:#243049;color:#fff;border:0;border-radius:20px;padding:6px 14px;font:inherit}
+main{max-width:640px;margin:0 auto;padding:16px}.wide{max-width:1100px}
+.hero{background:linear-gradient(135deg,var(--g),var(--g2));color:#fff;border-radius:20px;padding:22px}
+.hero h1{margin:0 0 6px;font-size:28px}.hero p{margin:0;opacity:.9}
+.card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:18px;margin-top:14px}
+label{display:block;font-weight:600;color:var(--mut);margin:12px 0 6px;font-size:14px}
+select,input{width:100%;padding:13px;border:1px solid var(--line);border-radius:12px;font:inherit;background:#fff}
+.btn{width:100%;margin-top:16px;padding:14px;border:0;border-radius:12px;background:var(--g);color:#fff;font:600 17px Outfit,sans-serif}.btn:disabled{opacity:.45}
+.btn.in{background:var(--g)}.btn.out{background:var(--amb)}.err{color:var(--bad);margin-top:10px;min-height:1.2em}.ok{color:var(--g);font-weight:600}
+video,.shot{width:100%;border-radius:14px;background:#000;aspect-ratio:4/3;object-fit:cover;transform:scaleX(-1)}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:10px;margin-top:14px}
+.stat{background:#fff;border:1px solid var(--line);border-radius:14px;padding:14px}.stat b{font-size:30px;display:block}.stat span{color:var(--mut);font-size:14px}
+table{width:100%;border-collapse:collapse;background:#fff;border-radius:14px;overflow:hidden}th,td{padding:10px;text-align:left;border-bottom:1px solid var(--line);font-size:14px}th{background:#EEF3F1}
+.tw{overflow-x:auto;margin-top:14px}.chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}.chip{background:#FDECEA;color:var(--bad);border-radius:20px;padding:5px 11px;font-size:13px}
+.row{display:flex;gap:8px;align-items:center;margin-top:14px}.row input{width:auto}.row .btn{width:auto;margin:0;padding:10px 16px}.hide{display:none}
+</style></head><body>
+<header><div><b>Field Attendance</b><small>Field &amp; Support Center Attendance</small></div><button id="toggle">Admin</button></header>
+
+<main id="staff">
+ <div class="hero"><h1>Mark your attendance</h1><p>No app, no password. Pick your name, verify your mobile, then punch with GPS and a selfie.</p></div>
+ <div class="card" id="s1"><h3 style="margin:0">Identify yourself</h3>
+  <label>Cooperative bank (DCCB)</label><select id="dccb"></select>
+  <label>District</label><select id="dist"></select>
+  <label>Name and employee code</label><select id="who"></select>
+  <label>Registered mobile number</label><input id="mob" inputmode="numeric" maxlength="10" placeholder="10-digit number">
+  <button class="btn" id="verify" disabled>Verify and continue</button><div class="err" id="e1"></div></div>
+ <div class="card hide" id="s2"><h3 style="margin:0" id="hi"></h3>
+  <label>Where are you working today?</label><select id="mode"><option>Support Center</option><option>Client Visit</option><option>WFH</option></select>
+  <div id="placeW" class="hide"><label>Client / PACS name</label><input id="place"></div>
+  <label>Selfie</label><video id="vid" autoplay playsinline muted></video><canvas id="cv" class="hide"></canvas>
+  <button class="btn" id="go">Capture selfie and punch</button><div class="err" id="e2"></div></div>
+</main>
+
+<main id="admin" class="wide hide">
+ <div class="card" id="login" style="max-width:380px;margin:30px auto"><h3 style="margin:0">Admin sign in</h3>
+  <label>Username</label><input id="au"><label>Password</label><input id="ap" type="password">
+  <button class="btn" id="al">Sign in</button><div class="err" id="e3"></div></div>
+ <div id="panel" class="hide">
+  <div class="row"><input type="date" id="date"><button class="btn" id="csv">Download CSV</button></div>
+  <div class="stats" id="stats"></div>
+  <div class="tw"><table><thead><tr><th>Staff</th><th>DCCB / District</th><th>Mode</th><th>In</th><th>Out</th><th>GPS</th><th>Selfie</th></tr></thead><tbody id="tb"></tbody></table></div>
+  <h3>No punch yet (<span id="np"></span>)</h3><div class="chips" id="chips"></div></div>
+</main>
+
+<script>
+const API='PASTE_YOUR_APPS_SCRIPT_WEB_APP_URL_HERE';
+const $=i=>document.getElementById(i);let roster=[],user=null,stream=null,adm=null,data=null;
+const post=b=>fetch(API,{method:'POST',body:JSON.stringify(b)}).then(r=>r.json());
+const fill=(s,a)=>{s.innerHTML='';a.forEach(v=>{const o=document.createElement('option');o.value=o.textContent=v;s.append(o)})};
+const uniq=a=>[...new Set(a)].sort();
+function td(tr,t){const c=document.createElement('td');if(t instanceof Node)c.append(t);else c.textContent=t;tr.append(c)}
+$('toggle').onclick=()=>{const a=$('admin').classList.toggle('hide');$('staff').classList.toggle('hide',!a);$('toggle').textContent=a?'Admin':'Staff'};
+fetch(API).then(r=>r.json()).then(r=>{roster=r;fill($('dccb'),uniq(r.map(x=>x.dccb)));dc()}).catch(()=>$('e1').textContent='Cannot load staff list. Check the connection.');
+function dc(){fill($('dist'),uniq(roster.filter(x=>x.dccb==$('dccb').value).map(x=>x.district)));di()}
+function di(){fill($('who'),[]);roster.filter(x=>x.dccb==$('dccb').value&&x.district==$('dist').value).forEach(x=>{const o=document.createElement('option');o.value=x.code;o.textContent=x.name+' · '+x.code;$('who').append(o)})}
+$('dccb').onchange=dc;$('dist').onchange=di;
+$('mob').oninput=()=>$('verify').disabled=$('mob').value.replace(/\D/g,'').length!=10;
+$('mode').onchange=()=>$('placeW').classList.toggle('hide',$('mode').value!='Client Visit');
+$('verify').onclick=async()=>{$('e1').textContent='';$('verify').disabled=true;
+ try{const r=await post({a:'verify',code:$('who').value,mobile:$('mob').value});
+  if(r.err){$('e1').textContent=r.err;$('verify').disabled=false;return}
+  user={code:$('who').value,mobile:$('mob').value,today:r.today};
+  $('hi').textContent='Hello, '+r.name;$('s1').classList.add('hide');$('s2').classList.remove('hide');
+  $('go').textContent=!r.today?'Capture selfie and punch IN':(r.today.out?'Already punched out today':'Capture selfie and punch OUT');
+  $('go').className='btn '+(r.today&&!r.today.out?'out':'in');$('go').disabled=!!(r.today&&r.today.out);
+  stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:'user'}});$('vid').srcObject=stream;
+ }catch(e){$('e1').textContent='Could not continue: '+e.message;$('verify').disabled=false}};
+$('go').onclick=async()=>{$('e2').textContent='';$('go').disabled=true;
+ try{const pos=await new Promise((ok,no)=>navigator.geolocation.getCurrentPosition(ok,()=>no(new Error('Allow location access and try again.')),{enableHighAccuracy:true,timeout:15000}));
+  const v=$('vid'),c=$('cv');c.width=320;c.height=240;c.getContext('2d').drawImage(v,0,0,320,240);
+  const selfie=c.toDataURL('image/jpeg',.6).split(',')[1];
+  const r=await post({a:'punch',code:user.code,mobile:user.mobile,mode:$('mode').value,place:$('place').value,lat:pos.coords.latitude,lng:pos.coords.longitude,selfie});
+  if(r.err)throw new Error(r.err);
+  stream.getTracks().forEach(t=>t.stop());$('s2').innerHTML='<h3 class="ok">Punched '+r.type+' at '+r.time+'</h3><p>Your attendance is recorded. You can close this page.</p>';
+ }catch(e){$('e2').textContent=e.message;$('go').disabled=false}};
+// Admin
+$('date').value=new Date().toISOString().slice(0,10);
+async function load(){const r=await post({a:'admin',user:adm.u,pass:adm.p,date:$('date').value});if(r.err){$('e3').textContent=r.err;return false}data=r;draw();return true}
+$('al').onclick=async()=>{adm={u:$('au').value,p:$('ap').value};if(await load()){$('login').classList.add('hide');$('panel').classList.remove('hide')}};
+$('date').onchange=load;
+function draw(){const R=data.rows,m=x=>R.filter(r=>r.Mode==x).length,P=new Set(R.map(r=>r.Code)),abs=data.roster.filter(x=>!P.has(x.code));
+ $('stats').innerHTML='';[['Present',R.length],['Support center',m('Support Center')],['Client visits',m('Client Visit')],['WFH',m('WFH')],['Absent',abs.length]].forEach(([k,n])=>{const d=document.createElement('div');d.className='stat';const b=document.createElement('b');b.textContent=n;const s=document.createElement('span');s.textContent=k;d.append(b,s);$('stats').append(d)});
+ $('tb').innerHTML='';R.forEach(r=>{const t=document.createElement('tr');td(t,r.Name+' ('+r.Code+')');td(t,r.DCCB+' / '+r.District);td(t,r.Mode+(r.Place?' — '+r.Place:''));td(t,r.In);td(t,r.Out||'—');
+  const g=document.createElement('a');g.textContent='Map';g.href='https://maps.google.com/?q='+encodeURIComponent(r.InLat+','+r.InLng);g.target='_blank';td(t,g);
+  const s=document.createElement('a');s.textContent='View';if(String(r.Selfie).startsWith('https://'))s.href=r.Selfie;s.target='_blank';td(t,s);$('tb').append(t)});
+ $('np').textContent=abs.length;$('chips').innerHTML='';abs.forEach(x=>{const c=document.createElement('span');c.className='chip';c.textContent=x.name+' · '+x.code;$('chips').append(c)})}
+$('csv').onclick=()=>{const h=['Date','Code','Name','DCCB','District','Mode','Place','In','Out','InLat','InLng','OutLat','OutLng','Selfie'];
+ const q=v=>'"'+String(v??'').replace(/"/g,'""')+'"';const t=[h.join(',')].concat(data.rows.map(r=>h.map(k=>q(r[k])).join(','))).join('\n');
+ const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([t],{type:'text/csv'}));a.download='attendance-'+$('date').value+'.csv';a.click()};
+</script></body></html>
